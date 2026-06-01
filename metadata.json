@@ -1,0 +1,6 @@
+{
+  "name": "Salaire",
+  "description": "Application de gestion de paie, des employés, avances et absences.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

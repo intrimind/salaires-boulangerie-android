@@ -29,6 +29,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -178,6 +181,151 @@ fun SettingsScreen(viewModel: AppViewModel, snackbarHostState: SnackbarHostState
                     leadingContent = { Icon(Icons.Filled.Download, null) },
                     modifier = Modifier.clickable { importLauncher.launch(arrayOf("text/csv", "text/plain")) }
                 )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+        Text("GESTION DE LICENCE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Spacer(modifier = Modifier.height(8.dp))
+        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                val isActivated by viewModel.isActivated.collectAsState()
+                val daysRemaining by viewModel.daysRemaining.collectAsState()
+                val isExp by viewModel.isTrialExpiredFlow.collectAsState()
+                val deviceId = remember { viewModel.getDeviceId() }
+                
+                var showKeyInput by remember { mutableStateOf(false) }
+                var inputKey by remember { mutableStateOf("") }
+                var keyError by remember { mutableStateOf<String?>(null) }
+                
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Statut de l'application :", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (isActivated) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFE8F5E9),
+                            modifier = Modifier.padding(start = 8.dp)
+                        ) {
+                            Text(
+                                "Licence Active",
+                                color = Color(0xFF2E7D32),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    } else if (isExp) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFFFEBEE),
+                            modifier = Modifier.padding(start = 8.dp)
+                        ) {
+                            Text(
+                                "Essai expiré",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFFFF3E0),
+                            modifier = Modifier.padding(start = 8.dp)
+                        ) {
+                            Text(
+                                "Période d'essai ($daysRemaining j)",
+                                color = Color(0xFFE65100),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                val clipboardManager = LocalClipboardManager.current
+                ListItem(
+                    headlineContent = { Text(deviceId, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold) },
+                    supportingContent = { Text("ID de l'appareil (cliquer pour copier)") },
+                    leadingContent = { Icon(Icons.Filled.VpnKey, null, tint = MaterialTheme.colorScheme.primary) },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            clipboardManager.setText(AnnotatedString(deviceId))
+                            scope.launch { snackbarHostState.showSnackbar("ID de l'appareil copié !") }
+                        }
+                )
+                
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                if (!showKeyInput) {
+                    Button(
+                        onClick = { showKeyInput = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(if (isActivated) "Mettre à jour la licence" else "Entrer la clé d'activation")
+                    }
+                } else {
+                    Column {
+                        OutlinedTextField(
+                            value = inputKey,
+                            onValueChange = { inputKey = it; keyError = null },
+                            label = { Text("Clé d'activation") },
+                            leadingIcon = { Icon(Icons.Filled.VpnKey, null) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            isError = keyError != null
+                        )
+                        if (keyError != null) {
+                            Text(keyError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        
+                        Spacer(modifier = Modifier.height(8.dp))
+                        
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showKeyInput = false },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("Annuler")
+                            }
+                            Button(
+                                onClick = {
+                                    if (inputKey.isBlank()) {
+                                        keyError = "La clé ne peut pas être vide"
+                                    } else {
+                                        val valid = viewModel.activateApp(inputKey)
+                                        if (valid) {
+                                            showKeyInput = false
+                                            inputKey = ""
+                                            scope.launch { snackbarHostState.showSnackbar("Application activée avec succès !") }
+                                        } else {
+                                            keyError = "Clé invalide pour cet appareil"
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("Valider")
+                            }
+                        }
+                    }
+                }
             }
         }
 

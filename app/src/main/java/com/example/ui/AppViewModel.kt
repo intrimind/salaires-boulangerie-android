@@ -126,16 +126,49 @@ class AppViewModel(
         return date
     }
 
+    private fun ensureTimeIntegrity() {
+        val lastSeenTime = sharedPrefs.getLong("last_seen_time", 0L)
+        val currentTime = System.currentTimeMillis()
+        
+        // 1 heure de tolérance pour les ajustements de fuseau horaire
+        val toleranceMs = 60L * 60L * 1000L 
+        
+        if (lastSeenTime > 0 && currentTime < (lastSeenTime - toleranceMs)) {
+            // L'horloge a été reculée ! (Time tampered)
+            sharedPrefs.edit().putBoolean("trial_tampered", true).apply()
+        }
+        
+        // Met à jour la dernière heure vue si elle avance normalement
+        if (currentTime > lastSeenTime) {
+            sharedPrefs.edit().putLong("last_seen_time", currentTime).apply()
+        }
+    }
+
     fun getDaysRemaining(): Long {
-        val installDate = getInstallDate()
-        val diffMs = System.currentTimeMillis() - installDate
-        val diffDays = diffMs / (1000 * 60 * 60 * 24)
-        return maxOf(0L, 7L - diffDays)
+        if (isActivated.value) return 7L
+        ensureTimeIntegrity()
+        
+        val isTampered = sharedPrefs.getBoolean("trial_tampered", false)
+        if (isTampered) return 0L // Pénalité : période d'essai expirée
+        
+        val installTime = getInstallDate()
+        val elapsedMs = System.currentTimeMillis() - installTime
+        val msIn7Days = 7L * 24L * 60L * 60L * 1000L
+        val remainingMs = msIn7Days - elapsedMs
+        return (remainingMs / (24L * 60L * 60L * 1000L)).coerceAtLeast(0L)
     }
 
     fun isTrialExpired(): Boolean {
-        val hasActiveTrial = getDaysRemaining() > 0L
-        return !hasActiveTrial && !sharedPrefs.getBoolean("is_activated", false)
+        if (isActivated.value) return false
+        ensureTimeIntegrity()
+        
+        val isTampered = sharedPrefs.getBoolean("trial_tampered", false)
+        if (isTampered) return true // Expiré si triche détectée
+        
+        val installTime = getInstallDate()
+        val elapsedMs = System.currentTimeMillis() - installTime
+        val msIn7Days = 7L * 24L * 60L * 60L * 1000L
+        return elapsedMs > msIn7Days
     }
 
     fun getDeviceId(): String {
